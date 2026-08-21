@@ -1,5 +1,8 @@
 import os
 import time
+import torch
+from transformers import AutoTokenizer
+from .evaluation import evaluate_functional_correctness
 
 
 class BaseBenchmarkEvaluator:
@@ -24,7 +27,6 @@ class BaseBenchmarkEvaluator:
         os.makedirs(self.log_dir, exist_ok=True)
         tokenizer_cls = tokenizer_cfg.pop("cls")
         try:
-            from transformers import AutoTokenizer
             self.tokenizer = AutoTokenizer.from_pretrained(
                 tokenizer_cfg.pop("model_path"), trust_remote_code=True
             )
@@ -36,7 +38,6 @@ class BaseBenchmarkEvaluator:
         """
         Log the score.
         """
-        import torch
         mem = torch.cuda.max_memory_allocated() / (1 << 30)
         avg_time = (time.time() - start_time) / processed_num * bs
         print(
@@ -66,7 +67,6 @@ class BaseBenchmarkEvaluator:
             logfile.close()
             timeout = 10
             runlang = self.language
-            from .evaluation import evaluate_functional_correctness
             res = evaluate_functional_correctness(
                 input_file=logfilepath,
                 problem_file=self.problem_file(),

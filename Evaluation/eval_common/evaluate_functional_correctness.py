@@ -1,6 +1,5 @@
 import fire
 import sys
-from .data import HUMAN_EVAL
 from .evaluation import evaluate_functional_correctness
 
 

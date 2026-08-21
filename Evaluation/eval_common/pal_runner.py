@@ -1,11 +1,12 @@
-def run(evaluator_class, accepts_language=False):
-    import os
-    import torch
-    from argparse import ArgumentParser
-    from accelerate import Accelerator
-    from accelerate import DistributedDataParallelKwargs
-    from transformers import AutoTokenizer, AutoModelForCausalLM
+import os
+import torch
+from argparse import ArgumentParser
+from accelerate import Accelerator
+from accelerate import DistributedDataParallelKwargs
+from transformers import AutoTokenizer, AutoModelForCausalLM
 
+
+def run_pal_eval(evaluator_class, accepts_language=False):
     kwargs_handlers = [DistributedDataParallelKwargs(find_unused_parameters=True)]
     accelerator = Accelerator(mixed_precision="bf16", kwargs_handlers=kwargs_handlers)
 
