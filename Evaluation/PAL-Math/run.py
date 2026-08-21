@@ -73,9 +73,9 @@ def inference(args):
     tokenizer = AutoTokenizer.from_pretrained(args.model_name_or_path, trust_remote_code=True,padding_side="left")
     try:
         tokenizer.pad_token_id = 0
-    except:
+    except (AttributeError, ValueError) as e:
         # Deal with CodeGeex-2
-        pass
+        print("Could not set pad_token_id on {}: {}".format(tokenizer.__class__.__name__, e))
     llm = AutoModelForCausalLM.from_pretrained(args.model_name_or_path, torch_dtype=torch.float16, device_map="auto",trust_remote_code=True)
 
     #samples = samples[:32]

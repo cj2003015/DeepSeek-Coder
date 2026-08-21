@@ -78,7 +78,7 @@ def read_dataset(
             data_file = os.path.join(current_path, "..", "humaneval-x", "python", "data", "humaneval_python.jsonl.gz")
         dataset = {task["task_id"]: task for task in stream_jsonl(data_file)}
     else:
-        raise f"Dataset: {dataset_type} not supported."
+        raise ValueError(f"Dataset: {dataset_type} not supported.")
 
     return dataset
 
@@ -166,6 +166,8 @@ def process_humaneval_test(sample, problems, example_test=False, is_mbpp=False, 
         test_string = main + declaration + prompt + code + test
     elif language == "php":
         test_string = code + "\n" + test + "?>"
+    else:
+        raise ValueError(f"Language `{language}` is not supported for task {task_id}.")
     return test_string
 
 
@@ -206,6 +208,7 @@ def evaluate_functional_correctness(
         completion_id = Counter()
         n_samples = 0
         results = defaultdict(list)
+        id2samples = {}
 
         if test_groundtruth:
             print("Testing ground truth...")
@@ -216,17 +219,15 @@ def evaluate_functional_correctness(
                     lang = "js"
                 tmp_dir_ = os.path.join(tmp_dir, lang, "evaluation")
                 sample["generation"] = sample["canonical_solution"]
-                sample["test_code"] = process_humaneval_test(sample, problems, example_test, language)
-                if sample["test_code"] is None:
-                    continue
+                sample["test_code"] = process_humaneval_test(sample, problems, example_test, language=language)
                 args = (task_id, sample, lang, timeout, tmp_dir_, completion_id[task_id])
+                id2samples[(task_id, completion_id[task_id])] = sample
                 future = executor.submit(check_correctness, *args)
                 futures.append(future)
                 completion_id[task_id] += 1
                 n_samples += 1
         else:
             print("Reading Samples...")
-            id2samples = {}
             for sample in tqdm(sample_jsonl):
                 task_id = sample["task_id"]
 
@@ -239,8 +240,6 @@ def evaluate_functional_correctness(
                 tmp_dir_ = os.path.join(tmp_dir, lang, "evaluation")
                 sample["task_id"] = task_id
                 sample["test_code"] = process_humaneval_test(sample, problems, example_test, is_mbpp, language)
-                if sample["test_code"] is None:
-                    continue
                 if "completion_id" in sample:
                     completion_id_ = sample["completion_id"]
                 else:
@@ -284,12 +283,12 @@ def evaluate_functional_correctness(
 
     total = np.array(total)
     correct = np.array(correct)
+    ks = k
+    pass_at_k = {
+        f"pass@{k}": estimate_pass_at_k(total, correct, k).mean()
+        for k in ks if (total >= k).all()
+    }
     if evaluate_pass_at_k:
-        ks = k
-        pass_at_k = {
-            f"pass@{k}": estimate_pass_at_k(total, correct, k).mean()
-            for k in ks if (total >= k).all()
-        }
         print(pass_at_k)
     else:
         print("Total:", np.sum(total))

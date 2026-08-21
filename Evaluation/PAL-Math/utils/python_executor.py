@@ -109,9 +109,10 @@ class PythonExecutor:
             exec_info = "Done"
             str(result)
             pickle.dumps(result) # serialization check
-        except:
+        except BaseException:
             result = ''
-            exec_info = traceback.format_exc().split('\n')[-2]
+            traceback_lines = [x for x in traceback.format_exc().strip().split('\n') if x.strip()]
+            exec_info = traceback_lines[-1] if traceback_lines else 'Unknown Error'
         return result, exec_info
 
     def apply(self, code):
@@ -150,8 +151,9 @@ class PythonExecutor:
                     all_exec_results.append(("", "Timeout Error"))
                     timeout_cnt += 1
                 except Exception as error:
-                    print(error)
-                    exit()
+                    if progress_bar is not None:
+                        progress_bar.close()
+                    raise RuntimeError("Failed to execute a generated program") from error
                 if progress_bar is not None:
                     progress_bar.update(1) 
             

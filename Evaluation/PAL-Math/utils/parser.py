@@ -15,9 +15,7 @@ def _fix_fracs(string):
             if len(substr) > 0 and substr[0] == "{":
                 new_str += substr
             else:
-                try:
-                    assert len(substr) >= 2
-                except:
+                if len(substr) < 2:
                     return string
                 a = substr[0]
                 b = substr[1]
@@ -50,7 +48,7 @@ def _fix_a_slash_b(string):
         assert string == "{}/{}".format(a, b)
         new_string = "\\frac{" + str(a) + "}{" + str(b) + "}"
         return new_string
-    except:
+    except (AssertionError, ValueError):
         return string
 
 
