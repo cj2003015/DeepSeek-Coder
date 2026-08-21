@@ -66,7 +66,7 @@ def check_correctness(
                 except TimeoutException:
                     result.append("timed out")
                 except AssertionError as e:
-                    result.append(f"failed: AssertionError")
+                    result.append(f"failed: AssertionError: {e}" if str(e) else "failed: AssertionError")
                 except BaseException as e:
                     result.append(f"failed: {e}")
                 #print(sample["test_code"])
@@ -110,12 +110,12 @@ def check_correctness(
                     if exec_result.stderr:
                         try:
                             err = exec_result.stderr.decode()
-                        except:
+                        except UnicodeDecodeError:
                             err = exec_result.stderr
                     else:
                         try:
                             err = exec_result.stdout.decode()
-                        except:
+                        except UnicodeDecodeError:
                             err = exec_result.stdout
                     result.append(f"failed: {err}")
 
@@ -208,12 +208,12 @@ def check_correctness(
                         if exec_result.stderr:
                             try:
                                 err = exec_result.stderr.decode()
-                            except:
+                            except UnicodeDecodeError:
                                 err = exec_result.stderr
                         else:
                             try:
                                 err = exec_result.stdout.decode()
-                            except:
+                            except UnicodeDecodeError:
                                 err = exec_result.stdout
                         result.append(f"failed: {err}")
                 except TimeoutException:
@@ -246,12 +246,12 @@ def check_correctness(
                     if exec_result.stderr:
                         try:
                             err = exec_result.stderr.decode()
-                        except:
+                        except UnicodeDecodeError:
                             err = exec_result.stderr
                     else:
                         try:
                             err = exec_result.stdout.decode()
-                        except:
+                        except UnicodeDecodeError:
                             err = exec_result.stdout
                     result.append(f"failed: {err}")
             except TimeoutException:
@@ -284,12 +284,12 @@ def check_correctness(
                     if exec_result.stderr:
                         try:
                             err = exec_result.stderr.decode()
-                        except:
+                        except UnicodeDecodeError:
                             err = exec_result.stderr
                     else:
                         try:
                             err = exec_result.stdout.decode()
-                        except:
+                        except UnicodeDecodeError:
                             err = exec_result.stdout
                     result.append(f"failed: {err}")
             except TimeoutException:
@@ -331,12 +331,12 @@ def check_correctness(
                         if exec_result.stderr:
                             try:
                                 err = exec_result.stderr.decode()
-                            except:
+                            except UnicodeDecodeError:
                                 err = exec_result.stderr
                         else:
                             try:
                                 err = exec_result.stdout.decode()
-                            except:
+                            except UnicodeDecodeError:
                                 err = exec_result.stdout
                         result.append(f"failed: {err}")
                 except TimeoutException:
@@ -363,12 +363,12 @@ def check_correctness(
                             if exec_result.stderr:
                                 try:
                                     err = exec_result.stderr.decode()
-                                except:
+                                except UnicodeDecodeError:
                                     err = exec_result.stderr
                             else:
                                 try:
                                     err = exec_result.stdout.decode()
-                                except:
+                                except UnicodeDecodeError:
                                     err = exec_result.stdout
                             result[-1] = f"failed: {err}"
                     except TimeoutException:
@@ -409,12 +409,12 @@ def check_correctness(
                         if exec_result.stderr:
                             try:
                                 err = exec_result.stderr.decode()
-                            except:
+                            except UnicodeDecodeError:
                                 err = exec_result.stderr
                         else:
                             try:
                                 err = exec_result.stdout.decode()
-                            except:
+                            except UnicodeDecodeError:
                                 err = exec_result.stdout
                         result.append(f"failed: {err}")
                 except TimeoutException:
@@ -506,15 +506,20 @@ def check_correctness(
             os.chdir(tmp_dir)
             res = "failed: unknown error"
             compile_returncode = -1
+            compile_timed_out = False
             for _ in range(5):
                 try:
                     cmd = f"{java_exec}javac -cp javatuples-1.2.jar Problem.java"
                     compilation_result = subprocess.run(cmd, timeout=60, capture_output=True, shell=True)  
                     compile_returncode = compilation_result.returncode
+                    compile_timed_out = False
                     break
-                except subprocess.TimeoutExpired as e:
+                except subprocess.TimeoutExpired:
+                    compile_timed_out = True
                     continue
-            if compile_returncode != 0:
+            if compile_timed_out:
+                res = "failed: compilation timed out"
+            elif compile_returncode != 0:
                 res = "failed: compilation error"
             else:
                 exec_result = None
@@ -546,17 +551,31 @@ def check_correctness(
             os.chdir(origin_path)          
             shutil.rmtree(tmp_dir)
         
+    def run_execution(tmp_dir):
+        try:
+            unsafe_execute(tmp_dir)
+        except (TimeoutException, subprocess.TimeoutExpired):
+            result.append("timed out")
+        except BaseException as e:
+            # Never let a harness error die silently in the worker: without this the
+            # empty result would be reported as a timeout.
+            result.append(f"failed: evaluation error: {type(e).__name__}: {e}")
+
     manager = multiprocessing.Manager()
     result = manager.list()
 
-    p = multiprocessing.Process(target=unsafe_execute, args=(tmp_dir,))
+    p = multiprocessing.Process(target=run_execution, args=(tmp_dir,))
     p.start()
     p.join(timeout=timeout + 1)
     if p.is_alive():
         p.kill()
-
-    if not result:
-        result.append("timed out")
+        p.join()
+        if not result:
+            result.append("timed out")
+    elif not result:
+        # The worker died without recording anything: report the harness failure
+        # instead of silently attributing it to a timeout.
+        result.append(f"failed: evaluation subprocess exited with code {p.exitcode} without a result")
 
     return {
         "task_id"      : task_id,
@@ -592,12 +611,13 @@ def time_limit(seconds: float):
     def signal_handler(signum, frame):
         raise TimeoutException("Timed out!")
 
+    previous_handler = signal.signal(signal.SIGALRM, signal_handler)
     signal.setitimer(signal.ITIMER_REAL, seconds)
-    signal.signal(signal.SIGALRM, signal_handler)
     try:
         yield
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous_handler)
 
 
 @contextlib.contextmanager
@@ -650,8 +670,6 @@ def chdir(root):
     os.chdir(root)
     try:
         yield
-    except BaseException as exc:
-        raise exc
     finally:
         os.chdir(cwd)
 

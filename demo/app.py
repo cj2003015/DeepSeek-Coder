@@ -41,6 +41,9 @@ def generate(
     top_k: int = 50,
     repetition_penalty: float = 1,
 ) -> Iterator[str]:
+    if not torch.cuda.is_available():
+        raise gr.Error("This demo requires a GPU: no CUDA device is available.")
+
     conversation = []
     if system_prompt:
         conversation.append({"role": "system", "content": system_prompt})
@@ -64,13 +67,28 @@ def generate(
         repetition_penalty=repetition_penalty,
         eos_token_id=tokenizer.eos_token_id
     )
-    t = Thread(target=model.generate, kwargs=generate_kwargs)
+    generation_errors = []
+
+    def run_generation():
+        try:
+            model.generate(**generate_kwargs)
+        except Exception as e:
+            # The streamer would otherwise just stop yielding and the failure
+            # would never reach the user.
+            generation_errors.append(e)
+            streamer.end()
+
+    t = Thread(target=run_generation)
     t.start()
 
     outputs = []
     for text in streamer:
         outputs.append(text)
         yield "".join(outputs).replace("<|EOT|>","")
+
+    t.join()
+    if generation_errors:
+        raise gr.Error("Generation failed: {}".format(generation_errors[0]))
 
 
 chat_interface = gr.ChatInterface(

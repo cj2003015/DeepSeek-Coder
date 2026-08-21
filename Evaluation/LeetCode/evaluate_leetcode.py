@@ -12,8 +12,10 @@ def extract_python_code(generation: str):
     generation = generation.replace("[PYTHON]", '```python').replace("[/PYTHON]", '```')
     if '```python' in generation:
         p_code = re.compile(r'```python\n(.*?)\n```', flags=re.DOTALL)
-        code_block = p_code.findall(generation)[0]
-        return code_block
+        code_blocks = p_code.findall(generation)
+        if not code_blocks:
+            raise ValueError("Found an unterminated ```python block in the generation")
+        return code_blocks[0]
     else:
         codelist = re.split("\ndef|\nclass|\nif|\n#|\nprint", generation)
         return codelist[0]
@@ -32,15 +34,18 @@ def evaluate_main(generation_path: str, result_path: str, temp_dir: str):
             result['task_id'] = problems[result['index']]['task_id']
 
         if 'generation' not in result:
+            if 'output' not in result:
+                result['output'] = result['response']
             try:
-                if 'output' not in result:
-                    result['output'] = result['response']
                 if result['output'].startswith("\n        "):
                     func_code = extract_python_code(result['prompt_sft']).strip()
                     result['generation'] = func_code + '\n' + result['output']
                 else:
                     result['generation'] = extract_python_code(result['output'])
-            except:
+            except (KeyError, ValueError) as ex:
+                print("Task {}: failed to extract code (`{}: {}`), falling back to the raw output.".format(
+                    result['task_id'], type(ex).__name__, ex
+                ))
                 result['generation'] = result['output']
     
     with open(result_path, 'w') as fr:
@@ -66,10 +71,12 @@ def evaluate_main(generation_path: str, result_path: str, temp_dir: str):
     print("Evaluate {} over.".format(generation_path))
     print("Pass@1: {:.3f}".format(score["pass@1"]))
     for key in ["Easy", "Medium", "Hard"]:
-        if key.endswith("_correct"):
+        total = hardness_results[key]
+        if total == 0:
+            print("{}: no evaluated problems".format(key))
             continue
-        acc = hardness_results[key+"_correct"] / hardness_results[key]
-        print("{}: {:.3f}({}/{})".format(key, acc, hardness_results[key+"_correct"],  hardness_results[key]))
+        acc = hardness_results[key+"_correct"] / total
+        print("{}: {:.3f}({}/{})".format(key, acc, hardness_results[key+"_correct"],  total))
 
 if __name__ == '__main__':
     import argparse
@@ -83,4 +90,3 @@ if __name__ == '__main__':
         args.result_path = args.generation_path.replace(".jsonl", "_result.jsonl")
     
     evaluate_main(args.generation_path, args.result_path, temp_dir=args.temp_dir)
-    pass

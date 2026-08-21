@@ -53,11 +53,13 @@ Here is my problem:
 def convert_for_evaluation(example):
     gpt_completion = example['gpt_completion']
     generation = gpt_completion
-    try:
-        code_block: str = re.findall(f'```python\n(.*?)```', gpt_completion, re.DOTALL | re.IGNORECASE)[0]
-        generation = code_block
-    except Exception as ex:
-        print("Failed to extract codeblock:\n{}".format(gpt_completion))
+    code_blocks = re.findall(f'```python\n(.*?)```', gpt_completion, re.DOTALL | re.IGNORECASE)
+    if code_blocks:
+        generation = code_blocks[0]
+    else:
+        print("Failed to extract codeblock for task {}, falling back to the raw completion:\n{}".format(
+            example['task_id'], gpt_completion
+        ))
 
     example['generation'] = generation
     return example
@@ -126,7 +128,6 @@ def generate_main(args):
         is_mbpp=True
     )
     print(result, model_name_or_path)
-    pass
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()

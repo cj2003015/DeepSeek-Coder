@@ -55,11 +55,11 @@ class MBPP:
         self.inference_increment = inference_increment
         os.makedirs(self.log_dir, exist_ok=True)
         tokenizer_cls = tokenizer_cfg.pop('cls')
+        model_path = tokenizer_cfg.pop("model_path")
         try:
-            self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_cfg.pop("model_path"), trust_remote_code=True)       
+            self.tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
         except Exception as e:
-            print(e)
-            assert False
+            raise RuntimeError("Failed to load tokenizer from {}".format(model_path)) from e
 
     @torch.no_grad()
     def eval_model(self, gpt, accelerator):
@@ -115,12 +115,16 @@ class MBPP:
                 if fprompt == "":
                     fprompt = prompt_curr
                     encodelist = self.tokenizer.encode(fprompt)
-                    while True:
+                    while encodelist:
                         try:
                             fprompt = self.tokenizer.decode(encodelist[:self.max_seq_len - self.max_gen_len])
                             break
-                        except:
+                        except Exception:
                             encodelist.pop(-1)
+                    else:
+                        raise RuntimeError(
+                            "Unable to decode a truncated prompt for task {}".format(data["task_id"])
+                        )
                 prompt_list.append(fprompt)
                 answers_list.append(data['code'])
                 prompt_lens.append(len(fprompt))

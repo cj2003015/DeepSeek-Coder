@@ -54,6 +54,8 @@ def get_function_name(question: str, lang: str):
 def extract_generation_code(example: str, lang_code: str, verbose: bool=False):
     task_id = example['task_id']
     output = example.get('output', example.get("gpt_completion"))
+    if output is None:
+        raise KeyError("Task {}: example has neither `output` nor `gpt_completion`".format(task_id))
     question = example["prompt"].strip()
     setting = languge_settings[lang_code]
     lang = setting['full_name']
@@ -76,17 +78,10 @@ def extract_generation_code(example: str, lang_code: str, verbose: bool=False):
             indent = 0
             while start - indent >= 0 and code_block[start - indent-1] == ' ':
                 indent += 1
-            
-            try:
-                end = code_block.rindex('\n' + ' '*indent + '}')
-            except:
-                end = len(code_block)
-        except:
+        except ValueError:
             start = 0
-            try:
-                end = code_block.rindex('\n' + ' '*indent + '}')
-            except:
-                end = len(code_block)
+
+        end = len(code_block)
 
         body = code_block[start:end]
 
@@ -96,9 +91,9 @@ def extract_generation_code(example: str, lang_code: str, verbose: bool=False):
         generation = func_prefix + '\n' + body + '\n'
         example['generation'] = generation
 
-    except Exception as ex:
-        print("Failed to extract code block with error `{}`:\n>>> Task: {}\n>>> Output:\n{}".format(
-            ex, task_id, output
+    except (IndexError, KeyError, ValueError) as ex:
+        print("Failed to extract code block with error `{}: {}`:\n>>> Task: {}\n>>> Output:\n{}".format(
+            type(ex).__name__, ex, task_id, output
         ))
         example['generation'] = example['prompt'] + '\n' + output
     
