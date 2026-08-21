@@ -16,6 +16,9 @@ from transformers import AutoTokenizer, AutoModelForCausalLM, StoppingCriteria, 
 from utils.dataset import MBPPDataset
 from utils.utils import cleanup_code
 
+# Loading remote code from a model repository executes arbitrary Python, so it is opt-in.
+TRUST_REMOTE_CODE = os.getenv("TRUST_REMOTE_CODE", "false").lower() in ("1", "true", "yes")
+
 class KeywordsStoppingCriteria(StoppingCriteria):
     def __init__(self, keywords_str, tokenizer):
         StoppingCriteria.__init__(self)
@@ -56,7 +59,7 @@ class MBPP:
         os.makedirs(self.log_dir, exist_ok=True)
         tokenizer_cls = tokenizer_cfg.pop('cls')
         try:
-            self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_cfg.pop("model_path"), trust_remote_code=True)       
+            self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_cfg.pop("model_path"), trust_remote_code=TRUST_REMOTE_CODE)       
         except Exception as e:
             print(e)
             assert False

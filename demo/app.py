@@ -11,6 +11,7 @@ MAX_MAX_NEW_TOKENS = 2048
 DEFAULT_MAX_NEW_TOKENS = 1024
 
 MAX_INPUT_TOKEN_LENGTH = int(os.getenv("MAX_INPUT_TOKEN_LENGTH", "4096"))
+MAX_SYSTEM_PROMPT_CHARS = int(os.getenv("MAX_SYSTEM_PROMPT_CHARS", "4000"))
 
 DESCRIPTION = """\
 # DeepSeek-6.7B-Chat
@@ -41,11 +42,16 @@ def generate(
     top_k: int = 50,
     repetition_penalty: float = 1,
 ) -> Iterator[str]:
+    max_new_tokens = min(max(int(max_new_tokens), 1), MAX_MAX_NEW_TOKENS)
+    repetition_penalty = min(max(float(repetition_penalty), 1.0), 2.0)
+
     conversation = []
     if system_prompt:
-        conversation.append({"role": "system", "content": system_prompt})
-    for user, assistant in chat_history:
-        conversation.extend([{"role": "user", "content": user}, {"role": "assistant", "content": assistant}])
+        conversation.append({"role": "system", "content": system_prompt[:MAX_SYSTEM_PROMPT_CHARS]})
+    for turn in chat_history:
+        if turn["role"] not in ("user", "assistant"):
+            continue
+        conversation.append({"role": turn["role"], "content": str(turn["content"])})
     conversation.append({"role": "user", "content": message})
 
     input_ids = tokenizer.apply_chat_template(conversation, return_tensors="pt", add_generation_prompt=True)
@@ -75,6 +81,7 @@ def generate(
 
 chat_interface = gr.ChatInterface(
     fn=generate,
+    type="messages",
     additional_inputs=[
         gr.Textbox(label="System prompt", lines=6),
         gr.Slider(
@@ -113,7 +120,6 @@ chat_interface = gr.ChatInterface(
             value=1,
         ),
     ],
-    stop_btn=None,
     examples=[
         ["implement snake game using pygame"],
         ["Can you explain briefly to me what is the Python programming language?"],
@@ -125,5 +131,27 @@ with gr.Blocks(css="style.css") as demo:
     gr.Markdown(DESCRIPTION)
     chat_interface.render()
 
+def _auth_from_env():
+    """Return a (user, password) pair when GRADIO_AUTH is set as "user:password"."""
+    credentials = os.getenv("GRADIO_AUTH")
+    if not credentials:
+        return None
+    user, separator, password = credentials.partition(":")
+    if not separator or not user or not password:
+        raise ValueError('GRADIO_AUTH must be formatted as "user:password"')
+    return (user, password)
+
+
 if __name__ == "__main__":
-    demo.queue().launch(share=True)
+    share = os.getenv("GRADIO_SHARE", "false").lower() in ("1", "true", "yes")
+    auth = _auth_from_env()
+    if share and auth is None:
+        raise RuntimeError(
+            "Refusing to create a public share link without authentication. "
+            'Set GRADIO_AUTH="user:password" or unset GRADIO_SHARE.'
+        )
+    demo.queue().launch(
+        share=share,
+        auth=auth,
+        server_name=os.getenv("GRADIO_SERVER_NAME", "127.0.0.1"),
+    )

@@ -1,4 +1,5 @@
 import copy
+import os
 import random
 from dataclasses import dataclass, field
 from typing import Optional, Dict, Sequence
@@ -12,6 +13,9 @@ from datasets import load_dataset
 
 IGNORE_INDEX = -100
 EOT_TOKEN = "<|EOT|>"
+
+# Loading remote code from a model repository executes arbitrary Python, so it is opt-in.
+TRUST_REMOTE_CODE = os.getenv("TRUST_REMOTE_CODE", "false").lower() in ("1", "true", "yes")
 
 def build_instruction_prompt(instruction: str):
     return '''
@@ -131,7 +135,7 @@ def train():
         model_max_length=training_args.model_max_length,
         padding_side="right",
         use_fast=True,
-        trust_remote_code=True
+        trust_remote_code=TRUST_REMOTE_CODE
     )
 
     print("PAD Token:", tokenizer.pad_token, tokenizer.pad_token_id)
