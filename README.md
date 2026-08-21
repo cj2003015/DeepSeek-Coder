@@ -417,15 +417,33 @@ Remember to set RoPE scaling to 4 for correct output, more discussion could be f
 Although the deepseek-coder-instruct models are not specifically trained for code completion tasks during supervised fine-tuning (SFT), they retain the capability to perform code completion effectively. To enable this functionality, you simply need to adjust the eos_token_id parameter. Set the eos_token_id to 32014, as opposed to its default value of 32021 in the deepseek-coder-instruct configuration. This modification prompts the model to recognize the end of a sequence differently, thereby facilitating code completion tasks.
 
 
-### 8. Resources
+### 8. Security Notes
+
+**The evaluation harnesses execute untrusted, model-generated code.** `Evaluation/HumanEval`, `Evaluation/MBPP`, `Evaluation/LeetCode` and `Evaluation/PAL-Math` compile and run generated programs (Python via `exec`, other languages via shell commands). `reliability_guard()` and the regex checks in `PAL-Math/utils/python_executor.py` only reduce accidental damage — they are not a security sandbox and can be bypassed. Always run evaluations inside a disposable container or VM without credentials or network access.
+
+**Loading models with remote code is opt-in.** The evaluation and fine-tuning scripts no longer pass `trust_remote_code=True` by default, because it lets a model repository execute arbitrary Python on your machine. Set `TRUST_REMOTE_CODE=1` only for model repositories you trust:
+
+```bash
+TRUST_REMOTE_CODE=1 python eval_instruct.py --model <trusted-model>
+```
+
+**The Gradio demo binds to localhost and requires credentials before it can be shared.** `demo/app.py` no longer creates a public share link by default. To expose it, provide credentials:
+
+```bash
+GRADIO_SHARE=true GRADIO_AUTH="user:password" python demo/app.py
+# or bind on a specific interface behind your own proxy
+GRADIO_SERVER_NAME=0.0.0.0 GRADIO_AUTH="user:password" python demo/app.py
+```
+
+### 9. Resources
 [awesome-deepseek-coder](https://github.com/deepseek-ai/awesome-deepseek-coder) is a curated list of open-source projects related to DeepSeek Coder.
 
-### 9. License
+### 10. License
 This code repository is licensed under the MIT License. The use of DeepSeek Coder models is subject to the Model License. DeepSeek Coder supports commercial use.
 
 See the [LICENSE-CODE](LICENSE-CODE) and [LICENSE-MODEL](LICENSE-MODEL) for more details.
 
-### 10. Citation
+### 11. Citation
 ```
 @misc{deepseek-coder,
   author = {Daya Guo, Qihao Zhu, Dejian Yang, Zhenda Xie, Kai Dong, Wentao Zhang, Guanting Chen, Xiao Bi, Y. Wu, Y.K. Li, Fuli Luo, Yingfei Xiong, Wenfeng Liang},
@@ -437,6 +455,6 @@ See the [LICENSE-CODE](LICENSE-CODE) and [LICENSE-MODEL](LICENSE-MODEL) for more
 }
 ```
 
-### 11. Contact
+### 12. Contact
 
 If you have any questions, please raise an issue or contact us at [service@deepseek.com](mailto:service@deepseek.com).

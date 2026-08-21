@@ -120,7 +120,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--model', type=str, help="model name or path")
     parser.add_argument('--output_path', type=str, help="output path of your generation")
-    parser.add_argument('--language', type=str, help="langauge")
+    parser.add_argument('--language', type=str, choices=sorted(languge_settings.keys()), help="langauge")
     parser.add_argument('--temp_dir', type=str, help="temp dir for evaluation", default="tmp")
     args = parser.parse_args()
 

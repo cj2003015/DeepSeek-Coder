@@ -9,6 +9,9 @@ from utils.grader import *
 from utils.python_executor import PythonExecutor
 from transformers import AutoTokenizer, AutoModelForCausalLM, GenerationConfig
 
+# Loading remote code from a model repository executes arbitrary Python, so it is opt-in.
+TRUST_REMOTE_CODE = os.getenv("TRUST_REMOTE_CODE", "false").lower() in ("1", "true", "yes")
+
 
 def extract_python_block_with_solution(text):
     """
@@ -70,13 +73,13 @@ def inference(args):
 
     # load model
     torch.set_default_tensor_type(torch.cuda.HalfTensor)
-    tokenizer = AutoTokenizer.from_pretrained(args.model_name_or_path, trust_remote_code=True,padding_side="left")
+    tokenizer = AutoTokenizer.from_pretrained(args.model_name_or_path, trust_remote_code=TRUST_REMOTE_CODE,padding_side="left")
     try:
         tokenizer.pad_token_id = 0
     except:
         # Deal with CodeGeex-2
         pass
-    llm = AutoModelForCausalLM.from_pretrained(args.model_name_or_path, torch_dtype=torch.float16, device_map="auto",trust_remote_code=True)
+    llm = AutoModelForCausalLM.from_pretrained(args.model_name_or_path, torch_dtype=torch.float16, device_map="auto",trust_remote_code=TRUST_REMOTE_CODE)
 
     #samples = samples[:32]
     print("dataset:", args.data_name, "samples:", len(samples))
@@ -178,7 +181,8 @@ def eval(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data_name", default="math", type=str)
+    parser.add_argument("--data_name", default="math", type=str,
+                        choices=["math", "gsm8k", "gsm-hard", "svamp", "tabmwp", "asdiv", "mawps"])
     parser.add_argument("--model_name_or_path", default="deepseek/deepseek-coder-1b-python", type=str)
     parser.add_argument("--batch_size", default=16, type=int)
     parser.add_argument("--max_context_length", default=2048, type=int)
