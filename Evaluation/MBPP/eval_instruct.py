@@ -1,6 +1,9 @@
 import argparse
 import json
 import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 import torch
 import re
 from pathlib import Path
@@ -9,7 +12,7 @@ from tqdm import tqdm
 data_abs_dir = Path(__file__).parent / "data"
 
 from transformers import AutoTokenizer, AutoModelForCausalLM
-from human_eval.evaluation import evaluate_functional_correctness
+from eval_common.evaluation import evaluate_functional_correctness
 
 def read_test_examples(data_path: str):
     def format_test_example(q, tests, code: str=None):
