@@ -5,6 +5,7 @@ import os
 
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
+# Placeholder CLI default; benchmark data files live under each benchmark directory.
 HUMAN_EVAL = os.path.join(ROOT, "..", "data", "HumanEval.jsonl.gz")
 
 

@@ -4,9 +4,9 @@ import gzip
 import numpy as np
 import itertools
 
-from typing import *
+from typing import Dict, Iterable, List, Union
 from tqdm.auto import tqdm
-from collections import defaultdict
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from .data import stream_jsonl
 from .execution import check_correctness
@@ -27,6 +27,7 @@ IMPORT_HELPER = {
         "import string",
         "from typing import *",
         "from collections import *",
+        "from functools import *",
     ],
     "go"    : [
         "math",
@@ -118,13 +119,13 @@ def process_humaneval_test(sample, problems, example_test=False, is_mbpp=False, 
     if is_mbpp:
         return sample["generation"] + "\n" + "\n".join(problems[task_id]["test"])
 
-    #prompt = sample["prompt"]
+    prompt = sample.get("prompt", "")
     if example_test and "example_test" in problems[task_id] and problems[task_id]["example_test"] != "":
         test = problems[task_id]["example_test"]
     else:
         test = problems[task_id]["test"]
+    if isinstance(test, list):
         test = "\n".join(test)
-
     code = sample["generation"]
 
     # Pre-process for different languages
@@ -153,6 +154,8 @@ def process_humaneval_test(sample, problems, example_test=False, is_mbpp=False, 
             test = problems[task_id]["example_test"]
         else:
             test = problems[task_id]["test"]
+        if isinstance(test, list):
+            test = "\n".join(test)
         test_setup = problems[task_id]["test_setup"]
         other_pkgs = []
         for pkg in IMPORT_HELPER["go"]:
@@ -199,7 +202,7 @@ def evaluate_functional_correctness(
         n_workers: int = 32,
         timeout: float = 10.0,
         problem_file: str = "../data/humaneval_python.jsonl.gz",
-        out_dir: str = None,
+        result_path: str = None,
         k: List[int] = [1, 10, 100],
         test_groundtruth: bool = False,
         example_test: bool = False,
@@ -223,6 +226,7 @@ def evaluate_functional_correctness(
         completion_id = Counter()
         n_samples = 0
         results = defaultdict(list)
+        id2samples = {}
 
         if test_groundtruth:
             print("Testing ground truth...")
@@ -233,10 +237,14 @@ def evaluate_functional_correctness(
                     lang = "js"
                 tmp_dir_ = os.path.join(tmp_dir, lang, "evaluation")
                 sample["generation"] = sample["canonical_solution"]
-                sample["test_code"] = process_humaneval_test(sample, problems, example_test, language)
+                sample["test_code"] = process_humaneval_test(
+                    sample, problems, example_test, language=language
+                )
                 if sample["test_code"] is None:
                     continue
-                args = (task_id, sample, lang, timeout, tmp_dir_, completion_id[task_id])
+                completion_id_ = completion_id[task_id]
+                id2samples[(task_id, completion_id_)] = sample
+                args = (task_id, sample, lang, timeout, tmp_dir_, completion_id_)
                 future = executor.submit(check_correctness, *args)
                 futures.append(future)
                 completion_id[task_id] += 1
@@ -261,6 +269,7 @@ def evaluate_functional_correctness(
                 else:
                     completion_id_ = completion_id[task_id]
                 args = (task_id, sample, lang, timeout, tmp_dir_, completion_id_)
+                id2samples[(task_id, completion_id_)] = sample
                 future = executor.submit(check_correctness, *args)
                 futures.append(future)
                 completion_id[task_id] += 1
@@ -272,9 +281,22 @@ def evaluate_functional_correctness(
             evaluate_pass_at_k = False
 
         print("Running test suites...")
+        sample_with_results = []
         for future in tqdm(as_completed(futures), total=len(futures)):
             result = future.result()
             results[result["task_id"]].append((result["completion_id"], result))
+            if result_path is not None:
+                sample = id2samples[(result["task_id"], result["completion_id"])]
+                sample_with_result = {
+                    "task_id": result["task_id"],
+                    "completion_id": result["completion_id"],
+                    "passed": result["passed"],
+                    "generation": sample["generation"],
+                }
+                for key in sample:
+                    if key not in sample_with_result:
+                        sample_with_result[key] = sample[key]
+                sample_with_results.append(sample_with_result)
 
     # Calculate pass@k.
     total, correct = [], []
@@ -284,6 +306,7 @@ def evaluate_functional_correctness(
         correct.append(sum(passed))
     total = np.array(total)
     correct = np.array(correct)
+    pass_at_k = {}
     if evaluate_pass_at_k:
         ks = k
         pass_at_k = {f"pass@{k}": estimate_pass_at_k(total, correct, k).mean()
@@ -292,4 +315,11 @@ def evaluate_functional_correctness(
     else:
         print("Total:", np.sum(total))
         print("Correct:", np.sum(correct))
+
+    if result_path is not None:
+        with open(result_path, "w", encoding="utf-8") as fw:
+            for sample_with_result in sample_with_results:
+                fw.write(json.dumps(sample_with_result) + "\n")
+        print("Save evaluation results to\n{}".format(result_path))
+
     return pass_at_k

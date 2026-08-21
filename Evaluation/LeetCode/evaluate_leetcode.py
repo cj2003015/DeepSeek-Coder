@@ -1,8 +1,12 @@
 import re
 import json
+import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
 from pathlib import Path
 from collections import defaultdict
-from human_eval.evaluation import evaluate_functional_correctness
+from eval_common.evaluation import evaluate_functional_correctness
 
 version = "20240121-Jul"
 

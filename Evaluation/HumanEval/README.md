@@ -18,7 +18,9 @@ pip install pytorch
 
 We've created a sample script, **eval.sh**, that demonstrates how to test the **DeepSeek-Coder-1.3b-Base** model on the HumanEval dataset leveraging **8** GPUs. If your use case involves a different model or dataset, simply adjust the script to fit your needs.
 
-Additionally, for various programming languages, the execution path may differ. Please ensure you update the appropriate paths in the **humaneval/execution.py** file accordingly.
+Additionally, for various programming languages, the execution path may differ. Please ensure you update the appropriate paths in the **../eval_common/execution.py** file accordingly.
+
+The shared evaluation utilities used by HumanEval, MBPP, and LeetCode now live in **`Evaluation/eval_common/`**. This package contains the common data loading, execution, correctness evaluation, code cleanup, and runner helpers.
 
 ```bash
 MODEL_NAME_OR_PATH="deepseek-ai/deepseek-coder-1.3b-base"
@@ -71,4 +73,3 @@ We report experimental results here for 8 main-stream programming languages, **p
 | DeepSeek-Coder-Instruct | 1.3B  | 65.2%      | 45.3%    | 51.9%    | 45.3%    | 59.7%   |55.1%    | 12.7%    | 52.2%    | 48.4%    |
 | DeepSeek-Coder-Instruct | 6.7B  | 78.9%  | 63.4% | 68.4% | 68.9%| 67.2%| 72.8%| 36.7%| 72.7%| 66.1%|
 | DeepSeek-Coder-Instruct | 33B | **79.3%**  | **68.9%** | **73.4%** | **72.7%**| **67.9%**| **74.1%**| **43.0%**| **73.9%**| **69.2%**|
-
